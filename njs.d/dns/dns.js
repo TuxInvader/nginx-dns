@@ -58,6 +58,8 @@ function process_doh_request(s, decode, scrub) {
     const lines = dataString.split("\r\n");
     var bytes;
     var packet;
+    var name;
+    var type;
     if(lines[0].startsWith("GET")) {
       var line = lines[0];
       var path = line.split(" ")[1]
@@ -67,6 +69,12 @@ function process_doh_request(s, decode, scrub) {
         if (param.startsWith("dns=") ) {
           bytes = Buffer.from(param.slice(4), "base64url");
           return true;
+        }
+        if (param.startsWith("name=")) {
+          name = param.split("=")[1];
+        }
+        if (param.startsWith("type=")) {
+          type = param.split("=")[1];
         }
         return false;
       });
@@ -100,10 +108,23 @@ function process_doh_request(s, decode, scrub) {
         s.send( bytes, {flush: true} );
       }
     } else {
-      if ( ! scrub) {
-        debug(s, "process_doh_request: DNS Req: " + line.toString() );
-        s.send("");
-        data = "";
+      if ( ! name ) {
+        return; //both dns and name are undefined
+      }
+      if ( ! type ) {
+        type = "A";
+      }
+      debug(s, "process_doh_request: DNS Req: " + line.toString() );
+      var packet = { id: 0, flags: 1, codes: 0, min_ttl: 2147483647, qd: 1, question: [], answers:[], authority: [], additional: [] };
+      packet.question = {name: name, class: dns.dns_class.IN, type: dns.dns_type[type]}
+      var encoded = dns.encode_packet(packet);
+      debug(s, "process_doh_request: DNS encoded: " + encoded.toString('base64') );
+      if (scrub) {
+        domain_scrub(s, encoded, packet);
+        s.done();
+      } else {
+        s.send(to_bytes(encoded.length));
+        s.send(encoded, {flush: true} );
       }
     }
   });
