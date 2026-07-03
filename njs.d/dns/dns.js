@@ -73,13 +73,13 @@ function process_doh_request(s, decode, scrub) {
     }
 
     if(lines[0].startsWith("POST")) {
-      const index = lines.findIndex(line=>{
-        if(line.length == 0) {
-          return true;
-        }
-      })
-      if(index>0 && lines.length >= index + 1){
-        bytes = Buffer.from(lines[index + 1]);
+      // Slice the raw buffer at the header/body boundary instead of
+      // rebuilding the body from decoded text: the body is arbitrary
+      // binary DNS data, and a utf8 decode/re-encode round-trip mangles
+      // any byte sequence that isn't valid UTF-8 (e.g. EDNS0 cookies).
+      const headerEnd = dataString.indexOf("\r\n\r\n");
+      if (headerEnd >= 0) {
+        bytes = data.slice(headerEnd + 4);
       }
     }
 

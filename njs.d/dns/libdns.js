@@ -440,7 +440,7 @@ function parse_resource_record(packet, decode_level) {
             resource.rdata = parse_txt_record(packet, resource.rdlength);
             break;
           default:
-            resource.rdata = packet.data.slice(packet.offset, packet.offset + resource.rdlength);
+            resource.rdata = packet.data.slice(packet.offset, packet.offset + resource.rdlength).toString('hex');
             packet.offset += resource.rdlength;
         }
       }
