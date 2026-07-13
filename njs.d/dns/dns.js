@@ -54,36 +54,40 @@ function process_doh_request(s, decode, scrub) {
     if ( data.length == 0 ) {
       return;
     }
-    var dataString = data.toString('utf8');
-    const lines = dataString.split("\r\n");
-    var bytes;
-    var packet;
-    if(lines[0].startsWith("GET")) {
-      var line = lines[0];
-      var path = line.split(" ")[1]
-      var params = path.split("?")[1]
-      var qs = params.split("&");
-      qs.some( param => {
-        if (param.startsWith("dns=") ) {
-          bytes = Buffer.from(param.slice(4), "base64url");
-          return true;
-        }
-        return false;
-      });
+    
+    var headerEnd = data.indexOf('\r\n\r\n');
+    if (headerEnd === -1) {
+      return; // Incomplete HTTP packet
     }
 
-    if(lines[0].startsWith("POST")) {
-      const index = lines.findIndex(line=>{
-        if(line.length == 0) {
-          return true;
-        }
-      })
-      if(index>0 && lines.length >= index + 1){
-        bytes = Buffer.from(lines[index + 1]);
+    var headersString = data.slice(0, headerEnd).toString('utf8');
+    const lines = headersString.split("\r\n");
+    
+    var bytes;
+    var packet;
+
+    if(lines[0].startsWith("GET")) {
+      var line = lines[0];
+      var path = line.split(" ")[1];
+      if (path.includes("?")) {
+        var params = path.split("?")[1];
+        var qs = params.split("&");
+        qs.some( param => {
+          if (param.startsWith("dns=") ) {
+            bytes = Buffer.from(param.slice(4), "base64url");
+            return true;
+          }
+          return false;
+        });
       }
     }
 
-    if (bytes) {
+    if(lines[0].startsWith("POST")) {
+      // The body is everything strictly after the \r\n\r\n (which is 4 bytes long)
+      bytes = data.slice(headerEnd + 4);
+    }
+
+    if (bytes && bytes.length > 0) {
       debug(s, "process_doh_request: DNS Req: " + bytes.toString('hex') );
       if (decode) {
         packet = dns.parse_packet(bytes);
@@ -101,9 +105,8 @@ function process_doh_request(s, decode, scrub) {
       }
     } else {
       if ( ! scrub) {
-        debug(s, "process_doh_request: DNS Req: " + line.toString() );
+        debug(s, "process_doh_request: DNS Req: " + lines[0] );
         s.send("");
-        data = "";
       }
     }
   });
